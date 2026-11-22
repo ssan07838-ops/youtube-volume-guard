@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">YouTube音量ガード</string>
+    <string name="service_label">YouTube音量ガード</string>
+    <string name="service_description">YouTubeが開かれたことを検知して、メディア音量を設定した値に下げます。読み取るのは「どのアプリが前面に出たか」だけで、画面の内容や入力した文字は読み取りません。</string>
+
+    <string name="intro">YouTubeを開いたときに、メディア音量を自動で下げて、急に大きな音が出るのを防ぎます。</string>
+
+    <string name="section_status">① 監視サービス</string>
+    <string name="status_on">✓ 有効（動作中）</string>
+    <string name="status_off">✗ 無効（下のボタンから有効にしてください）</string>
+    <string name="btn_accessibility_off">ユーザー補助の設定を開いて有効にする</string>
+    <string name="btn_accessibility_on">ユーザー補助の設定を開く</string>
+    <string name="toast_find_service">一覧から「YouTube音量ガード」を選び、オンにしてください</string>
+    <string name="restricted_hint">※ オンにできない（灰色で押せない）場合は、下のボタンで「アプリ情報」を開き、右上の「︙」→「制限付き設定を許可」を押してから、もう一度お試しください。</string>
+    <string name="btn_app_info">アプリ情報を開く</string>
+
+    <string name="switch_enable">YouTube起動時に音量を自動で下げる</string>
+
+    <string name="section_volume">② YouTube起動時の音量</string>
+    <string name="percent_label">%1$d%%（%3$d段階中 %2$d）</string>
+    <string name="btn_reset">10%に戻す</string>
+    <string name="btn_test">今すぐこの音量にする</string>
+    <string name="toast_applied">メディア音量を %1$d%% にしました</string>
+    <string name="toast_failed">音量を変更できませんでした（マナーモードや「通知を非表示」設定を確認してください）</string>
+
+    <string name="note">・設定は自動で保存され、スマートフォンを再起動しても保持されます。\n・YouTubeを開いた瞬間に1回だけ音量を下げます。視聴中に音量を上げても、YouTubeを閉じるまでは下げません。</string>
+</resources>
