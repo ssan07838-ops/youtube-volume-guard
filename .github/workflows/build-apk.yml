@@ -15,7 +15,7 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
+      # ubuntu-latest には Android SDK が標準で入っている（ANDROID_HOME）
 
       - name: テストとビルド
         run: |
