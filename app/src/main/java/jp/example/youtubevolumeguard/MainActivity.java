@@ -25,6 +25,9 @@ public class MainActivity extends Activity {
     private Button openAppInfoButton;
     private SeekBar seekBar;
     private Switch enableSwitch;
+    private TextView mannerStatus;
+    private Button mannerButton;
+    private TextView mannerHint;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -78,6 +81,12 @@ public class MainActivity extends Activity {
             Prefs.setPercent(this, Prefs.DEFAULT_PERCENT);
         });
 
+        // マナーモード
+        mannerStatus = findViewById(R.id.manner_status);
+        mannerButton = findViewById(R.id.manner_button);
+        mannerHint = findViewById(R.id.manner_hint);
+        mannerButton.setOnClickListener(v -> onMannerButton());
+
         // Android 13 以降、ストア外から入れたアプリは「制限付き設定」の許可が必要な場合がある
         int hintVisibility = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ? View.VISIBLE : View.GONE;
         restrictedHint.setVisibility(hintVisibility);
@@ -88,6 +97,51 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         updateStatus();
+        updateManner();
+    }
+
+    private void onMannerButton() {
+        if (!MannerMode.hasAccess(this)) {
+            try {
+                startActivity(new Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS));
+                Toast.makeText(this, R.string.manner_toast_grant, Toast.LENGTH_LONG).show();
+            } catch (ActivityNotFoundException e) {
+                startActivity(new Intent(Settings.ACTION_SETTINGS));
+            }
+            return;
+        }
+        // 「マナーモード中」の表示を出すため、Android 13 以降は通知の許可を求める（初回のみ）
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission("android.permission.POST_NOTIFICATIONS")
+                        != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 10);
+        }
+        if (!MannerMode.toggle(this)) {
+            Toast.makeText(this, R.string.manner_toast_failed, Toast.LENGTH_LONG).show();
+        }
+        updateManner();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        // 許可された直後に「マナーモード中」通知を出し直す
+        if (MannerMode.isOn(this)) MannerMode.refreshUi(this, true);
+    }
+
+    private void updateManner() {
+        if (!MannerMode.hasAccess(this)) {
+            mannerStatus.setText(R.string.manner_status_off);
+            mannerStatus.setBackgroundColor(0xFF607D8B);
+            mannerButton.setText(R.string.manner_btn_grant);
+            mannerHint.setText(R.string.manner_hint_grant);
+            return;
+        }
+        boolean on = MannerMode.isOn(this);
+        mannerStatus.setText(on ? R.string.manner_status_on : R.string.manner_status_off);
+        mannerStatus.setBackgroundColor(on ? 0xFF6A1B9A : 0xFF2E7D32);
+        mannerButton.setText(on ? R.string.manner_btn_off : R.string.manner_btn_on);
+        mannerHint.setText(on ? R.string.manner_hint_on : R.string.manner_hint_off);
     }
 
     private void updatePercentLabel(int percent) {

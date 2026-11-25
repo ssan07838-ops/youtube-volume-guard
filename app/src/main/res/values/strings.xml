@@ -24,5 +24,23 @@
     <string name="toast_applied">メディア音量を %1$d%% にしました</string>
     <string name="toast_failed">音量を変更できませんでした（マナーモードや「通知を非表示」設定を確認してください）</string>
 
+    <!-- マナーモード -->
+    <string name="manner_status_on">🔕 マナーモード中</string>
+    <string name="manner_status_off">🔔 通常モード</string>
+    <string name="manner_btn_on">マナーモードにする</string>
+    <string name="manner_btn_off">解除する</string>
+    <string name="manner_btn_grant">マナーモードを使えるように許可する</string>
+    <string name="manner_hint_on">着信・アラーム・LINE通話・通知・動画など、全ての音とバイブが止まっています。通知で画面が点いたり光ったりもしません。\n※ アラームも鳴りません。朝起きる前には解除してください。</string>
+    <string name="manner_hint_off">押すと全ての音（アラームも含む）とバイブが止まり、通知で画面が光らなくなります。\n通知パネルを下に引き出し、編集（鉛筆マーク）から「マナーモード」タイルを追加すると、そこからも1回押すだけで切り替えられます。</string>
+    <string name="manner_hint_grant">最初の1回だけ許可が必要です。次の画面で「YouTube音量ガード」をオンにして、戻ってきてください。</string>
+    <string name="manner_toast_grant">一覧から「YouTube音量ガード」をオンにしてください</string>
+    <string name="manner_toast_failed">切り替えられませんでした</string>
+    <string name="manner_channel">マナーモード表示</string>
+    <string name="manner_notif_title">🔕 マナーモード中</string>
+    <string name="manner_notif_text">全ての音・バイブ・画面の点灯を止めています</string>
+    <string name="manner_tile_label">マナーモード</string>
+    <string name="manner_tile_on">オン（全ての音を停止）</string>
+    <string name="manner_tile_off">オフ</string>
+
     <string name="note">・設定は自動で保存され、スマートフォンを再起動しても保持されます。\n・YouTubeを開いた瞬間に1回だけ音量を下げます。視聴中に音量を上げても、YouTubeを閉じるまでは下げません。</string>
 </resources>
