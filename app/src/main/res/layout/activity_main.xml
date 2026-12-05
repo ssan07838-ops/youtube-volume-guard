@@ -24,7 +24,8 @@
         <Button
             android:id="@+id/manner_button"
             android:layout_width="match_parent"
-            android:layout_height="72dp"
+            android:layout_height="wrap_content"
+            android:minHeight="72dp"
             android:layout_marginTop="8dp"
             android:textSize="20sp"
             android:textStyle="bold" />

@@ -8,7 +8,10 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.media.AudioManager;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.service.quicksettings.TileService;
 import android.util.Log;
 
@@ -52,15 +55,23 @@ public final class MannerMode {
         if (nm == null || !hasAccess(c)) return false;
         try {
             // 元の設定を保存（解除時に戻すため）
+            SharedPreferences sp = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
             NotificationManager.Policy old = nm.getNotificationPolicy();
-            if (old != null) {
-                c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            // すでに保存済み（前回の解除が途中だった等）なら、マナーモード中の設定で上書きしない
+            if (old != null && !sp.getBoolean("saved", false)) {
+                AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+                SharedPreferences.Editor e = sp.edit()
                         .putBoolean("saved", true)
                         .putInt("cat", old.priorityCategories)
                         .putInt("call", old.priorityCallSenders)
                         .putInt("msg", old.priorityMessageSenders)
-                        .putInt("vis", old.suppressedVisualEffects)
-                        .apply();
+                        .putInt("vis", old.suppressedVisualEffects);
+                if (am != null) {
+                    // 着信音の状態（通常／バイブ／消音）と着信音量も覚えておく
+                    e.putInt("ringer", am.getRingerMode())
+                     .putInt("ringVol", am.getStreamVolume(AudioManager.STREAM_RING));
+                }
+                e.apply();
             }
             nm.setNotificationPolicy(new NotificationManager.Policy(0, 0, 0, visualEffectsToSuppress()));
             nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_NONE);
@@ -75,21 +86,62 @@ public final class MannerMode {
     public static boolean turnOff(Context c) {
         NotificationManager nm = nm(c);
         if (nm == null || !hasAccess(c)) return false;
+        SharedPreferences sp = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        final int ringer = sp.getInt("ringer", AudioManager.RINGER_MODE_NORMAL);
+        final int ringVol = sp.getInt("ringVol", -1);
         try {
             nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL);
-            SharedPreferences sp = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
             if (sp.getBoolean("saved", false)) {
                 nm.setNotificationPolicy(new NotificationManager.Policy(
                         sp.getInt("cat", 0), sp.getInt("call", 0),
                         sp.getInt("msg", 0), sp.getInt("vis", 0)));
-                sp.edit().putBoolean("saved", false).apply();
             }
         } catch (SecurityException | IllegalArgumentException e) {
             Log.w(TAG, "マナーモードを解除できませんでした", e);
             return false;
         }
+        // 完全サイレントを抜けたあと、着信音が「消音」のまま残る端末があるため、
+        // 着信音の状態と音量をマナーモード前に戻す。
+        // システム側の切り替えが少し遅れて上書きされることがあるので、少し後にもう一度戻す。
+        final Context app = c.getApplicationContext();
+        restoreRinger(app, ringer, ringVol);
+        new Handler(Looper.getMainLooper()).postDelayed(
+                () -> restoreRinger(app, ringer, ringVol), 800);
+        sp.edit().putBoolean("saved", false).remove("ringer").remove("ringVol").apply();
         refreshUi(c, false);
         return true;
+    }
+
+    /**
+     * 通知パネルや設定画面など、このアプリ以外でサイレントモードが解除されたときに呼ぶ。
+     * マナーモード前の設定が残っていれば、着信音・通知設定を元に戻す。
+     */
+    public static void syncAfterExternalChange(Context c) {
+        boolean on = isOn(c);
+        SharedPreferences sp = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        if (!on && sp.getBoolean("saved", false) && hasAccess(c)) {
+            turnOff(c);
+        } else {
+            refreshUi(c, on);
+        }
+    }
+
+    private static void restoreRinger(Context c, int ringer, int ringVol) {
+        AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
+        if (am == null) return;
+        try {
+            if (am.getRingerMode() != ringer) am.setRingerMode(ringer);
+            if (ringer == AudioManager.RINGER_MODE_NORMAL) {
+                int vol = am.getStreamVolume(AudioManager.STREAM_RING);
+                if (vol == 0) {
+                    int target = ringVol > 0 ? ringVol
+                            : Math.max(1, am.getStreamMaxVolume(AudioManager.STREAM_RING) / 2);
+                    am.setStreamVolume(AudioManager.STREAM_RING, target, 0);
+                }
+            }
+        } catch (SecurityException | IllegalArgumentException e) {
+            Log.w(TAG, "着信音を戻せませんでした", e);
+        }
     }
 
     /** 画面点灯・ランプ・ポップアップ・常時表示・全画面通知を止める（ステータスバーのアイコンは残す） */

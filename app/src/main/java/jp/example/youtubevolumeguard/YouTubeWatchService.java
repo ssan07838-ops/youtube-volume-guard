@@ -28,7 +28,7 @@ public class YouTubeWatchService extends AccessibilityService {
     private final BroadcastReceiver filterReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-            MannerMode.refreshUi(context, MannerMode.isOn(context));
+            MannerMode.syncAfterExternalChange(context);
         }
     };
     private boolean receiverRegistered;
