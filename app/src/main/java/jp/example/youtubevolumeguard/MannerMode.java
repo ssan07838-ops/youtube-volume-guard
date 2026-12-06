@@ -125,7 +125,7 @@ public final class MannerMode {
         final int vol = ringVol;
         Handler h = new Handler(Looper.getMainLooper());
         forceRingerOn(app, vol);
-        for (long d : new long[]{300, 800, 1500, 2500, 4000, 6000}) {
+        for (long d : new long[]{300, 800, 1500, 2500, 4000, 6000, 8000, 10000}) {
             h.postDelayed(() -> forceRingerOn(app, vol), d);
         }
         sp.edit().putBoolean("saved", false).remove("ringer").remove("ringVol").commit();
@@ -157,10 +157,17 @@ public final class MannerMode {
     static void forceRingerOn(Context c, int savedVol) {
         AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
         if (am == null) return;
-        // まだ（または再び）サイレントモード中なら触らない
         NotificationManager nm = nm(c);
-        if (nm != null && nm.getCurrentInterruptionFilter() != NotificationManager.INTERRUPTION_FILTER_ALL) return;
         try {
+            // 解除直後に機種側が消音にすると、Android が「サイレントモード（優先のみ）」に
+            // 切り替えてしまうことがある。このアプリで解除した直後（この関数が呼ばれる
+            // 10秒間）に限り、それも解除して「全て許可」に戻す。
+            // ただし、その間にこのアプリでマナーモードをオンにし直した場合は触らない。
+            if (c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("active", false)) return;
+            if (nm != null && nm.getCurrentInterruptionFilter() != NotificationManager.INTERRUPTION_FILTER_ALL
+                    && nm.isNotificationPolicyAccessGranted()) {
+                nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL);
+            }
             if (am.getRingerMode() != AudioManager.RINGER_MODE_NORMAL) {
                 am.setRingerMode(AudioManager.RINGER_MODE_NORMAL);
             }
