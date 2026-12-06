@@ -97,4 +97,19 @@ public class MannerModeDeviceTest {
         assertTrue("外から解除後の着信音量: " + state(),
                 am.getStreamVolume(AudioManager.STREAM_RING) > 0);
     }
+
+    /** 解除後に機種側が着信音を「消音」に戻してしまうケースでも、着信音ありに直るか */
+    @Test
+    public void ringerSilencedAfterOff_isRecovered() {
+        assertTrue(MannerMode.turnOn(ctx));
+        SystemClock.sleep(6000);
+        assertTrue(MannerMode.turnOff(ctx));
+        SystemClock.sleep(1000);
+        // 機種独自の動きを再現：解除直後にシステムが消音にする
+        am.setRingerMode(AudioManager.RINGER_MODE_SILENT);
+        SystemClock.sleep(6500);
+        assertEquals("消音のまま: " + state(),
+                AudioManager.RINGER_MODE_NORMAL, am.getRingerMode());
+        assertTrue("着信音量0: " + state(), am.getStreamVolume(AudioManager.STREAM_RING) > 0);
+    }
 }

@@ -105,7 +105,6 @@ public final class MannerMode {
         NotificationManager nm = nm(c);
         if (nm == null || !hasAccess(c)) return false;
         SharedPreferences sp = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        final int ringer = sp.getInt("ringer", AudioManager.RINGER_MODE_NORMAL);
         final int ringVol = sp.getInt("ringVol", -1);
         markChanged(c, false);
         try {
@@ -119,13 +118,16 @@ public final class MannerMode {
             Log.w(TAG, "マナーモードを解除できませんでした", e);
             return false;
         }
-        // 完全サイレントを抜けたあと、着信音が「消音」のまま残る端末があるため、
-        // 着信音の状態と音量をマナーモード前に戻す。
-        // システム側の切り替えが少し遅れて上書きされることがあるので、少し後にもう一度戻す。
+        // 完全サイレントを抜けたあと、着信音が「消音」のまま残る機種があるため、
+        // 解除したら必ず「着信音あり」にする。機種によってはシステムが少し後から
+        // 消音に戻すので、数秒間くり返し確認して直す。
         final Context app = c.getApplicationContext();
-        restoreRinger(app, ringer, ringVol);
-        new Handler(Looper.getMainLooper()).postDelayed(
-                () -> restoreRinger(app, ringer, ringVol), 800);
+        final int vol = ringVol;
+        Handler h = new Handler(Looper.getMainLooper());
+        forceRingerOn(app, vol);
+        for (long d : new long[]{300, 800, 1500, 2500, 4000, 6000}) {
+            h.postDelayed(() -> forceRingerOn(app, vol), d);
+        }
         sp.edit().putBoolean("saved", false).remove("ringer").remove("ringVol").commit();
         refreshUi(c, false);
         return true;
@@ -151,19 +153,31 @@ public final class MannerMode {
         refreshUi(c, isOn(c));
     }
 
-    private static void restoreRinger(Context c, int ringer, int ringVol) {
+    /** 着信音を「鳴る」状態（通常モード・音量1以上）にする */
+    static void forceRingerOn(Context c, int savedVol) {
         AudioManager am = (AudioManager) c.getSystemService(Context.AUDIO_SERVICE);
         if (am == null) return;
+        // まだ（または再び）サイレントモード中なら触らない
+        NotificationManager nm = nm(c);
+        if (nm != null && nm.getCurrentInterruptionFilter() != NotificationManager.INTERRUPTION_FILTER_ALL) return;
         try {
-            if (am.getRingerMode() != ringer) am.setRingerMode(ringer);
-            if (ringer == AudioManager.RINGER_MODE_NORMAL) {
-                int vol = am.getStreamVolume(AudioManager.STREAM_RING);
-                if (vol == 0) {
-                    int target = ringVol > 0 ? ringVol
-                            : Math.max(1, am.getStreamMaxVolume(AudioManager.STREAM_RING) / 2);
-                    am.setStreamVolume(AudioManager.STREAM_RING, target, 0);
-                }
+            if (am.getRingerMode() != AudioManager.RINGER_MODE_NORMAL) {
+                am.setRingerMode(AudioManager.RINGER_MODE_NORMAL);
             }
+            int max = am.getStreamMaxVolume(AudioManager.STREAM_RING);
+            int target = savedVol > 0 ? savedVol : Math.max(1, max / 2);
+            if (am.isStreamMute(AudioManager.STREAM_RING)) {
+                am.adjustStreamVolume(AudioManager.STREAM_RING, AudioManager.ADJUST_UNMUTE, 0);
+            }
+            if (am.getStreamVolume(AudioManager.STREAM_RING) == 0) {
+                // 着信音量を上げると、多くの機種で消音も同時に解除される
+                am.setStreamVolume(AudioManager.STREAM_RING, target, 0);
+            }
+            if (am.getRingerMode() != AudioManager.RINGER_MODE_NORMAL) {
+                am.setRingerMode(AudioManager.RINGER_MODE_NORMAL);
+            }
+            Log.i(TAG, "着信音を確認: ringer=" + am.getRingerMode()
+                    + " vol=" + am.getStreamVolume(AudioManager.STREAM_RING));
         } catch (SecurityException | IllegalArgumentException e) {
             Log.w(TAG, "着信音を戻せませんでした", e);
         }
