@@ -10,8 +10,9 @@ android {
         applicationId 'jp.example.youtubevolumeguard'
         minSdk 26
         targetSdk 35
-        versionCode 4
-        versionName '1.3'
+        versionCode 5
+        versionName '1.4'
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
 
     buildTypes {
@@ -35,4 +36,7 @@ android {
 dependencies {
     // 外部ライブラリは使わない（広告・解析SDKなし）
     testImplementation 'junit:junit:4.13.2'
+    // 仮想スマホでの動作確認用（テスト専用。完成したアプリには含まれない）
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
 }

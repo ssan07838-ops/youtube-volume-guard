@@ -23,23 +23,84 @@ jobs:
       - name: テストとビルド
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon testDebugUnitTest assembleRelease
+          ./gradlew --no-daemon testDebugUnitTest assembleRelease assembleDebug assembleDebugAndroidTest
 
-      - name: APKの名前を整える
-        run: cp app/build/outputs/apk/release/app-release.apk YouTubeVolumeGuard.apk
+      - name: APKをまとめる
+        run: |
+          mkdir -p apks
+          cp app/build/outputs/apk/release/app-release.apk apks/YouTubeVolumeGuard.apk
+          cp app/build/outputs/apk/debug/app-debug.apk apks/
+          cp app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk apks/
 
       - uses: actions/upload-artifact@v4
         with:
-          name: YouTubeVolumeGuard-apk
-          path: YouTubeVolumeGuard.apk
+          name: apks
+          path: apks/
 
-      # スマホからログインなしでダウンロードできるよう「最新版」リリースに置く
-      - name: 最新版リリースに公開
-        if: github.ref == 'refs/heads/main'
+  # 仮想スマホ（エミュレーター）で実際に動かして確認する
+  device-test:
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [34, 35]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: apks
+          path: apks/
+
+      - name: KVMを有効化
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: 仮想スマホで動作確認
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          script: bash .github/scripts/device-test.sh
+
+      # 結果を公開ページ（テスト記録）に残す。公開版の「最新版」リンクには影響しない
+      - name: テスト記録を残す
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          TAG="test-log-api${{ matrix.api }}"
+          [ -f device-test-output.txt ] || echo "テスト出力なし（起動前に失敗）" > device-test-output.txt
+          head -c 100000 device-test-output.txt > notes.txt
+          gh release delete "$TAG" --yes --cleanup-tag || true
+          gh release create "$TAG" --prerelease --latest=false --target "${{ github.sha }}" \
+            --title "動作確認記録 API ${{ matrix.api }} (${{ job.status }})" --notes-file notes.txt || true
+
+  release:
+    needs: device-test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: apks
+          path: apks/
+
+      # スマホからログインなしでダウンロードできるよう「最新版」リリースに置く（動作確認に合格したときだけ）
+      - name: 最新版リリースに公開
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp apks/YouTubeVolumeGuard.apk YouTubeVolumeGuard.apk
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest YouTubeVolumeGuard.apk \
+          gh release create latest YouTubeVolumeGuard.apk --latest \
             --title "YouTube音量ガード 最新版" \
-            --notes "下の YouTubeVolumeGuard.apk をタップしてダウンロードしてください。"
+            --notes "下の YouTubeVolumeGuard.apk をタップしてダウンロードしてください。（仮想スマホ Android 14・15 での動作確認に合格した版）"
