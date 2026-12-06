@@ -40,25 +40,9 @@ public final class MannerMode {
         return nm != null && nm.isNotificationPolicyAccessGranted();
     }
 
-    /**
-     * マナーモード中か。
-     * このアプリでオンにした印（active）があり、かつ Android 側がまだ「全て許可」に戻っていなければオン。
-     * 他のアプリや設定で完全サイレントにされている場合もオンとみなす。
-     */
     public static boolean isOn(Context c) {
         NotificationManager nm = nm(c);
-        if (nm == null) return false;
-        int f = nm.getCurrentInterruptionFilter();
-        if (f == NotificationManager.INTERRUPTION_FILTER_NONE) return true;
-        boolean active = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("active", false);
-        return active && f != NotificationManager.INTERRUPTION_FILTER_ALL;
-    }
-
-    private static void markChanged(Context c, boolean active) {
-        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                .putBoolean("active", active)
-                .putLong("changedAt", System.currentTimeMillis())
-                .commit();
+        return nm != null && nm.getCurrentInterruptionFilter() == NotificationManager.INTERRUPTION_FILTER_NONE;
     }
 
     /** @return 切り替えに成功したら true */
@@ -89,12 +73,10 @@ public final class MannerMode {
                 }
                 e.apply();
             }
-            markChanged(c, true);
             nm.setNotificationPolicy(new NotificationManager.Policy(0, 0, 0, visualEffectsToSuppress()));
             nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_NONE);
         } catch (SecurityException e) {
             Log.w(TAG, "マナーモードにできませんでした", e);
-            markChanged(c, false);
             return false;
         }
         refreshUi(c, true);
@@ -107,7 +89,6 @@ public final class MannerMode {
         SharedPreferences sp = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         final int ringer = sp.getInt("ringer", AudioManager.RINGER_MODE_NORMAL);
         final int ringVol = sp.getInt("ringVol", -1);
-        markChanged(c, false);
         try {
             nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL);
             if (sp.getBoolean("saved", false)) {
@@ -126,7 +107,7 @@ public final class MannerMode {
         restoreRinger(app, ringer, ringVol);
         new Handler(Looper.getMainLooper()).postDelayed(
                 () -> restoreRinger(app, ringer, ringVol), 800);
-        sp.edit().putBoolean("saved", false).remove("ringer").remove("ringVol").commit();
+        sp.edit().putBoolean("saved", false).remove("ringer").remove("ringVol").apply();
         refreshUi(c, false);
         return true;
     }
@@ -136,19 +117,13 @@ public final class MannerMode {
      * マナーモード前の設定が残っていれば、着信音・通知設定を元に戻す。
      */
     public static void syncAfterExternalChange(Context c) {
-        NotificationManager nm = nm(c);
-        if (nm == null) return;
+        boolean on = isOn(c);
         SharedPreferences sp = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        long sinceOwnChange = System.currentTimeMillis() - sp.getLong("changedAt", 0);
-        // 自分で切り替えた直後（5秒以内）は、途中経過の通知なので何もしない（誤って戻さないため）
-        boolean definitelyOff = nm.getCurrentInterruptionFilter() == NotificationManager.INTERRUPTION_FILTER_ALL;
-        if (sinceOwnChange > 5000 && definitelyOff
-                && sp.getBoolean("active", false) && hasAccess(c)) {
-            // 外（通知パネル等）で解除された → 着信音などを元に戻す
+        if (!on && sp.getBoolean("saved", false) && hasAccess(c)) {
             turnOff(c);
-            return;
+        } else {
+            refreshUi(c, on);
         }
-        refreshUi(c, isOn(c));
     }
 
     private static void restoreRinger(Context c, int ringer, int ringVol) {
